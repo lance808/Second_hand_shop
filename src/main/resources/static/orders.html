@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>我的订单 - 校园二手</title>
+  <link rel="stylesheet" href="/css/common.css">
+</head>
+<body>
+
+<!-- 顶部导航 -->
+<nav class="top-nav">
+  <div class="nav-inner">
+    <a class="nav-logo" href="/index.html">🎓 校园二手</a>
+    <div class="nav-search">
+      <input type="text" id="navSearchInput" placeholder="搜索商品...">
+      <button id="navSearchBtn">搜索</button>
+    </div>
+    <div class="nav-links">
+      <a href="/cart.html">🛒 购物车</a>
+      <a href="/orders.html" class="active">📋 订单</a>
+      <div class="user-dropdown">
+        <span class="user-name" id="navUser">登录</span>
+        <div class="user-menu">
+          <a href="/profile.html">个人中心</a>
+          <a href="/publish.html">发布商品</a>
+          <span class="logout-btn" id="logoutLink">退出登录</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</nav>
+
+<!-- 页面头 -->
+<div class="page-header">
+  <div class="page-header-inner">
+    <a class="back-link" href="/index.html">← 返回首页</a>
+    <h2>📋 我的订单</h2>
+  </div>
+</div>
+
+<div class="container">
+  <!-- 标签切换 -->
+  <div class="order-tabs">
+    <button class="order-tab active" data-tab="buy" onclick="switchTab('buy')">我买的</button>
+    <button class="order-tab" data-tab="sell" onclick="switchTab('sell')">我卖的</button>
+  </div>
+
+  <!-- 加载中 -->
+  <div id="order-loading"><div class="spinner"></div></div>
+
+  <!-- 订单列表 -->
+  <div id="order-list"></div>
+
+  <!-- 空状态 -->
+  <div id="order-empty" class="empty-state hidden">
+    <div class="empty-icon">📭</div>
+    <h3 id="empty-text">暂无订单</h3>
+    <p>去首页逛逛吧</p>
+    <button class="btn btn-primary mt-4" onclick="window.location.href='/index.html'">去逛逛</button>
+  </div>
+
+  <!-- 分页 -->
+  <div id="pagination" class="pagination hidden"></div>
+</div>
+
+<script src="/js/common.js"></script>
+<script src="/js/api.js"></script>
+<script>
+  var currentTab = 'buy';
+  var page = 1;
+  var totalPages = 1;
+
+  function hide(id) { document.getElementById(id).classList.add('hidden'); }
+  function showEl(id) { document.getElementById(id).classList.remove('hidden'); }
+
+  // 渲染顶部导航用户状态
+  function renderNavUser() {
+    var userEl = document.getElementById('navUser');
+    if (isLoggedIn()) {
+      var user = JSON.parse(localStorage.getItem('user') || '{}');
+      userEl.textContent = '👤 ' + (user.nickname || user.username || '用户');
+      document.getElementById('logoutLink').classList.remove('hidden');
+    } else {
+      userEl.innerHTML = '<a href="/login.html" style="color:var(--text-secondary);padding:0">登录</a>';
+    }
+  }
+
+  // 搜索跳转
+  document.getElementById('navSearchBtn').addEventListener('click', function() {
+    var kw = document.getElementById('navSearchInput').value.trim();
+    if (kw) window.location.href = '/index.html?keyword=' + encodeURIComponent(kw);
+  });
+  document.getElementById('navSearchInput').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') {
+      var kw = this.value.trim();
+      if (kw) window.location.href = '/index.html?keyword=' + encodeURIComponent(kw);
+    }
+  });
+
+  // 退出登录
+  document.getElementById('logoutLink').addEventListener('click', function(e) {
+    e.preventDefault();
+    logout();
+  });
+
+  // 切换 Tab
+  function switchTab(tab) {
+    currentTab = tab;
+    page = 1;
+    document.querySelectorAll('.order-tab').forEach(function(el) { el.classList.remove('active'); });
+    document.querySelector('.order-tab[data-tab="' + tab + '"]').classList.add('active');
+    document.getElementById('order-list').innerHTML = '';
+    document.getElementById('empty-text').textContent = tab === 'buy' ? '暂无买入订单' : '暂无卖出订单';
+    loadOrders();
+  }
+
+  // 加载订单
+  async function loadOrders() {
+    var list = document.getElementById('order-list');
+    var loading = document.getElementById('order-loading');
+    var empty = document.getElementById('order-empty');
+    var pagination = document.getElementById('pagination');
+
+    hide('order-empty');
+    hide('pagination');
+    showEl('order-loading');
+    if (page === 1) list.innerHTML = '';
+
+    try {
+      var params = { page: page, size: 10 };
+      var fn = currentTab === 'buy' ? api.getBuyOrders : api.getSellOrders;
+      var data = await fn(params);
+      var result = data.data || data;
+      var records = Array.isArray(result) ? result : (result.records || []);
+      totalPages = result.pages || result.totalPages || (result.total ? Math.ceil(result.total / 10) : 1);
+
+      hide('order-loading');
+
+      if (records.length === 0 && page === 1) {
+        showEl('order-empty');
+        return;
+      }
+
+      renderOrders(records, page === 1);
+      renderPagination();
+    } catch (e) {
+      hide('order-loading');
+      showToast(e.message, 'error');
+      if (page === 1) showEl('order-empty');
+    }
+  }
+
+  function goPage(p) {
+    page = p;
+    loadOrders();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  // 渲染分页
+  function renderPagination() {
+    var pagination = document.getElementById('pagination');
+    if (totalPages <= 1) {
+      hide('pagination');
+      return;
+    }
+    showEl('pagination');
+    var html = '';
+    html += '<button' + (page === 1 ? ' disabled' : '') + ' onclick="goPage(' + (page - 1) + ')">上一页</button>';
+    for (var i = 1; i <= totalPages; i++) {
+      html += '<button class="' + (i === page ? 'active' : '') + '" onclick="goPage(' + i + ')">' + i + '</button>';
+    }
+    html += '<button' + (page === totalPages ? ' disabled' : '') + ' onclick="goPage(' + (page + 1) + ')">下一页</button>';
+    pagination.innerHTML = html;
+  }
+
+  // 渲染订单列表
+  function renderOrders(records, replace) {
+    var list = document.getElementById('order-list');
+    var html = records.map(function(order) { return renderOrderCard(order); }).join('');
+    if (replace) {
+      list.innerHTML = html;
+    } else {
+      list.insertAdjacentHTML('beforeend', html);
+    }
+  }
+
+  // 渲染单个订单卡片
+  function renderOrderCard(order) {
+    var statusObj = getOrderStatus(order.status);
+    var product = order.product || {};
+    var title = product.title || product.name || '商品';
+    var price = order.price || order.amount || 0;
+    var orderNo = order.orderNo || order.id || '--';
+
+    var actionsHtml = '';
+    if (currentTab === 'sell') {
+      if (order.status === 1) {
+        actionsHtml = '<div class="order-actions"><button class="btn btn-accent btn-sm" onclick="shipOrder(' + order.id + ')">发货</button></div>';
+      }
+    } else {
+      if (order.status === 0) {
+        actionsHtml = '<div class="order-actions">' +
+          '<button class="btn btn-primary btn-sm" onclick="payOrder(' + order.id + ')">付款</button>' +
+          '<button class="btn btn-ghost btn-sm" onclick="cancelOrder(' + order.id + ')">取消</button>' +
+        '</div>';
+      } else if (order.status === 2) {
+        actionsHtml = '<div class="order-actions"><button class="btn btn-accent btn-sm" onclick="confirmOrder(' + order.id + ')">确认收货</button></div>';
+      }
+    }
+
+    var timeStr = order.createTime ? order.createTime.substring(0, 10) : '';
+
+    return '<div class="order-card">' +
+      '<div class="order-img">' + getCategoryEmoji(product.categoryId) + '</div>' +
+      '<div class="order-info">' +
+        '<h4>' + title + '</h4>' +
+        '<div class="order-no">订单号：' + orderNo + (timeStr ? ' · ' + timeStr : '') + '</div>' +
+      '</div>' +
+      '<div class="order-amount">¥' + formatPrice(price) + '</div>' +
+      '<div style="display:flex;flex-direction:column;align-items:center;gap:8px">' +
+        '<span class="order-status-badge ' + statusObj.cls + '">' + statusObj.text + '</span>' +
+        (actionsHtml ? actionsHtml : '') +
+      '</div>' +
+    '</div>';
+  }
+
+  // 买家付款
+  async function payOrder(id) {
+    try {
+      await api.updateOrderStatus(id, 1);
+      showToast('付款成功');
+      page = 1;
+      loadOrders();
+    } catch (e) {
+      showToast(e.message, 'error');
+    }
+  }
+
+  // 买家取消订单
+  async function cancelOrder(id) {
+    if (!confirm('确定要取消该订单吗？')) return;
+    try {
+      await api.updateOrderStatus(id, 4);
+      showToast('订单已取消');
+      page = 1;
+      loadOrders();
+    } catch (e) {
+      showToast(e.message, 'error');
+    }
+  }
+
+  // 买家确认收货
+  async function confirmOrder(id) {
+    if (!confirm('确认已收到商品？')) return;
+    try {
+      await api.updateOrderStatus(id, 3);
+      showToast('已确认收货');
+      page = 1;
+      loadOrders();
+    } catch (e) {
+      showToast(e.message, 'error');
+    }
+  }
+
+  // 卖家发货
+  async function shipOrder(id) {
+    try {
+      await api.updateOrderStatus(id, 2);
+      showToast('已发货');
+      page = 1;
+      loadOrders();
+    } catch (e) {
+      showToast(e.message, 'error');
+    }
+  }
+
+  // 初始化
+  withAuth(function() {
+    renderNavUser();
+    loadOrders();
+  });
+</script>
+</body>
+</html>

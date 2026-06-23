@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <title>校园二手 - 闲置交易平台</title>
+  <link rel="stylesheet" href="/css/common.css">
+</head>
+<body>
+  <!-- 顶部导航 -->
+  <nav class="top-nav">
+    <div class="nav-inner">
+      <a class="nav-logo" href="/">🎓 校园二手</a>
+      <div class="nav-search">
+        <input id="keywordInput" type="text" placeholder="搜索你想要的二手好物..." onkeydown="if(event.key==='Enter')doSearch()">
+        <button onclick="doSearch()">🔍 搜索</button>
+      </div>
+      <div class="nav-links" id="navLinks">
+        <!-- JS动态渲染 -->
+      </div>
+    </div>
+  </nav>
+
+  <!-- 分类导航 -->
+  <div class="cat-nav">
+    <div class="cat-nav-inner" id="catNav"></div>
+  </div>
+
+  <!-- 商品列表 -->
+  <div class="container">
+    <div id="productGrid" class="product-grid"></div>
+    <div id="pagination" class="pagination"></div>
+    <div id="loading" class="spinner hidden"></div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/common.js"></script>
+  <script>
+    let currentPage = 1, keyword = '', categoryId = null, totalPages = 1, pageSize = 16;
+
+    // ========== 渲染顶部导航用户区 ==========
+    function renderNav() {
+      var navLinks = document.getElementById('navLinks');
+      if (isLoggedIn()) {
+        var user = JSON.parse(localStorage.getItem('user') || '{}');
+        var name = user.nickname || user.username || '用户';
+        navLinks.innerHTML =
+          '<a class="btn-publish" href="/publish.html">➕ 发布</a>' +
+          '<div class="user-dropdown">' +
+            '<span class="user-name">👤 ' + name + '</span>' +
+            '<div class="user-menu">' +
+              '<a href="/profile.html">个人中心</a>' +
+              '<a href="/orders.html">我的订单</a>' +
+              '<a href="/cart.html">购物车</a>' +
+              '<a class="logout-btn" onclick="logout()">退出登录</a>' +
+            '</div>' +
+          '</div>';
+      } else {
+        navLinks.innerHTML =
+          '<a href="/login.html">登录</a>' +
+          '<a href="/register.html">注册</a>';
+      }
+    }
+
+    // ========== 渲染分类导航 ==========
+    async function renderCategories() {
+      var catNav = document.getElementById('catNav');
+      var html = '<button class="cat-nav-item active" data-id="">全部</button>';
+      try {
+        var res = await api.getCategories();
+        var cats = res.data || [];
+        cats.forEach(function(c) {
+          html += '<button class="cat-nav-item" data-id="' + c.id + '">' + getCategoryEmoji(c.id) + ' ' + c.name + '</button>';
+        });
+      } catch (e) {
+        console.error('加载分类失败', e);
+      }
+      catNav.innerHTML = html;
+
+      // 绑定分类点击事件
+      catNav.querySelectorAll('.cat-nav-item').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          catNav.querySelectorAll('.cat-nav-item').forEach(function(b) { b.classList.remove('active'); });
+          btn.classList.add('active');
+          categoryId = btn.dataset.id || null;
+          currentPage = 1;
+          loadProducts();
+        });
+      });
+    }
+
+    // ========== 加载商品列表 ==========
+    async function loadProducts() {
+      var grid = document.getElementById('productGrid');
+      var pageEl = document.getElementById('pagination');
+      var spinner = document.getElementById('loading');
+
+      grid.innerHTML = '';
+      pageEl.innerHTML = '';
+      spinner.classList.remove('hidden');
+
+      try {
+        var params = { page: currentPage, size: pageSize };
+        if (keyword) params.keyword = keyword;
+        if (categoryId) params.categoryId = categoryId;
+
+        var res = await api.getProducts(params);
+        var list = res.data && res.data.records ? res.data.records : (res.data || []);
+        var total = res.data && res.data.total !== undefined ? res.data.total : list.length;
+
+        totalPages = Math.ceil(total / pageSize) || 1;
+
+        if (list.length === 0) {
+          grid.innerHTML =
+            '<div class="empty-state">' +
+              '<div class="empty-icon">📦</div>' +
+              '<h3>暂无商品</h3>' +
+              '<p>还没有人发布商品，快去发布第一个吧！</p>' +
+              '<button class="btn btn-primary" onclick="location.href=\'/publish.html\'">发布商品</button>' +
+            '</div>';
+        } else {
+          grid.innerHTML = list.map(function(p) {
+            var catEmoji = getCategoryEmoji(p.categoryId);
+            return '<div class="product-card" onclick="location.href=\'/detail.html?id=' + p.id + '\'">' +
+              '<div class="card-img">' + catEmoji + '</div>' +
+              '<div class="card-body">' +
+                '<div class="card-title">' + p.title + '</div>' +
+                '<div class="card-price">¥' + formatPrice(p.price) +
+                  (p.originalPrice && p.originalPrice > p.price
+                    ? '<span class="original">¥' + formatPrice(p.originalPrice) + '</span>'
+                    : '') +
+                '</div>' +
+                '<div class="card-meta">' +
+                  '<span class="card-condition">' + (p.condition ? getConditionText(p.condition) : '') + '</span>' +
+                  '<span class="card-seller">' + (p.sellerName || '匿名') + '</span>' +
+                '</div>' +
+              '</div>' +
+            '</div>';
+          }).join('');
+
+          // 渲染分页
+          if (totalPages > 1) {
+            var pageHtml = '';
+            // 上一页
+            pageHtml += '<button ' + (currentPage <= 1 ? 'disabled' : '') + ' onclick="goPage(' + (currentPage - 1) + ')">‹</button>';
+            // 页码
+            for (var i = 1; i <= totalPages; i++) {
+              if (totalPages <= 7 || i === 1 || i === totalPages || (i >= currentPage - 1 && i <= currentPage + 1)) {
+                pageHtml += '<button class="' + (i === currentPage ? 'active' : '') + '" onclick="goPage(' + i + ')">' + i + '</button>';
+              } else if (i === currentPage - 2 || i === currentPage + 2) {
+                pageHtml += '<button disabled>…</button>';
+              }
+            }
+            // 下一页
+            pageHtml += '<button ' + (currentPage >= totalPages ? 'disabled' : '') + ' onclick="goPage(' + (currentPage + 1) + ')">›</button>';
+            pageEl.innerHTML = pageHtml;
+          }
+        }
+      } catch (e) {
+        console.error('加载商品失败', e);
+        grid.innerHTML =
+          '<div class="empty-state">' +
+            '<div class="empty-icon">😵</div>' +
+            '<h3>加载失败</h3>' +
+            '<p>网络出错了，请刷新页面重试</p>' +
+            '<button class="btn btn-primary" onclick="loadProducts()">重新加载</button>' +
+          '</div>';
+      } finally {
+        spinner.classList.add('hidden');
+      }
+    }
+
+    // ========== 搜索 ==========
+    function doSearch() {
+      keyword = document.getElementById('keywordInput').value.trim();
+      currentPage = 1;
+      loadProducts();
+    }
+
+    // ========== 分页跳转 ==========
+    function goPage(page) {
+      if (page < 1 || page > totalPages) return;
+      currentPage = page;
+      loadProducts();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // ========== 检查URL参数中的keyword ==========
+    var urlKeyword = getParam('keyword');
+    if (urlKeyword) {
+      document.getElementById('keywordInput').value = urlKeyword;
+      keyword = urlKeyword;
+    }
+
+    // ========== 初始化 ==========
+    renderNav();
+    renderCategories();
+    loadProducts();
+  </script>
+</body>
+</html>

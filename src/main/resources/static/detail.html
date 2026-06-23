@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <title>商品详情 - 校园二手</title>
+  <link rel="stylesheet" href="/css/common.css">
+</head>
+<body>
+
+<!-- 顶部导航 -->
+<nav class="top-nav">
+  <div class="nav-inner">
+    <a class="nav-logo" href="/index.html">🎓 校园二手</a>
+    <div class="nav-search">
+      <input type="text" id="navSearchInput" placeholder="搜索商品...">
+      <button id="navSearchBtn">搜索</button>
+    </div>
+    <div class="nav-links">
+      <a href="/cart.html">🛒 购物车</a>
+      <a href="/orders.html">📋 订单</a>
+      <div class="user-dropdown">
+        <span class="user-name" id="navUser">登录</span>
+        <div class="user-menu">
+          <a href="/profile.html">个人中心</a>
+          <a href="/publish.html">发布商品</a>
+          <span class="logout-btn" id="logoutLink">退出登录</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</nav>
+
+<!-- 页面头 -->
+<div class="page-header">
+  <div class="page-header-inner">
+    <a class="back-link" href="/index.html">← 返回首页</a>
+    <h2>商品详情</h2>
+    <button id="editBtn" class="btn btn-sm btn-outline hidden" style="margin-left:auto" onclick="goEdit()">编辑商品</button>
+  </div>
+</div>
+
+<div class="container">
+  <!-- 商品信息：两列布局 -->
+  <div class="detail-layout">
+    <!-- 左侧：商品图片 -->
+    <div class="detail-img-box" id="detailImg">📦</div>
+
+    <!-- 右侧：商品信息 -->
+    <div class="detail-info">
+      <h1 id="detailTitle">加载中...</h1>
+      <div class="detail-price-row">
+        <span id="detailPrice" class="detail-price">¥0.00</span>
+        <span id="detailOriginal" class="detail-original hidden"></span>
+      </div>
+      <div class="detail-meta">
+        <span>🏷 <span id="detailCondition">--</span></span>
+        <span>👁 <span id="detailViews">--</span></span>
+        <span>📅 <span id="detailTime">--</span></span>
+      </div>
+
+      <!-- 卖家卡片 -->
+      <div class="seller-card">
+        <div class="avatar-lg" id="sellerAvatar" style="background:var(--primary-light);display:flex;align-items:center;justify-content:center;color:#fff;font-size:22px;font-weight:600">?</div>
+        <div class="seller-info">
+          <h4 id="sellerName">--</h4>
+          <span id="sellerSchool">--</span>
+        </div>
+        <a id="editProductBtn" class="btn btn-sm btn-outline hidden" href="#" style="margin-left:auto">编辑商品</a>
+      </div>
+
+      <!-- 操作按钮 -->
+      <div class="detail-actions">
+        <button id="favBtn" class="btn btn-icon">🤍</button>
+        <button id="cartBtn" class="btn btn-outline">🛒 加入购物车</button>
+        <button id="buyBtn" class="btn btn-accent">立即购买</button>
+      </div>
+
+      <!-- 商品描述 -->
+      <h3 class="section-title" style="margin-top:24px">商品描述</h3>
+      <div id="detailDesc" class="detail-desc">--</div>
+    </div>
+  </div>
+
+  <!-- 评论区 -->
+  <div style="margin-top:40px;background:var(--bg-card);border-radius:var(--radius);padding:28px;box-shadow:var(--shadow)">
+    <h3 class="section-title">评论区</h3>
+
+    <!-- 评论表单 -->
+    <div class="comment-form" id="commentForm">
+      <div class="form-group">
+        <label>评分</label>
+        <div class="rating-input" id="ratingInput">
+          <span data-rating="1">☆</span>
+          <span data-rating="2">☆</span>
+          <span data-rating="3">☆</span>
+          <span data-rating="4">☆</span>
+          <span data-rating="5">☆</span>
+        </div>
+      </div>
+      <div class="form-group">
+        <textarea id="commentText" placeholder="写下你的评价..." rows="3"></textarea>
+      </div>
+      <button id="submitComment" class="btn btn-primary btn-sm">发表评论</button>
+    </div>
+
+    <!-- 评论列表 -->
+    <div class="comment-list" id="commentList"></div>
+  </div>
+</div>
+
+<script src="/js/api.js"></script>
+<script src="/js/common.js"></script>
+<script>
+  (function() {
+    var productId = getParam('id');
+    if (!productId) {
+      showToast('缺少商品ID', 'error');
+      throw new Error('缺少商品ID');
+    }
+
+    var productData = null;
+    var isFavorited = false;
+    var rating = 0;
+
+    // DOM
+    var detailImg = document.getElementById('detailImg');
+    var detailTitle = document.getElementById('detailTitle');
+    var detailPrice = document.getElementById('detailPrice');
+    var detailOriginal = document.getElementById('detailOriginal');
+    var detailCondition = document.getElementById('detailCondition');
+    var detailViews = document.getElementById('detailViews');
+    var detailTime = document.getElementById('detailTime');
+    var sellerAvatar = document.getElementById('sellerAvatar');
+    var sellerName = document.getElementById('sellerName');
+    var sellerSchool = document.getElementById('sellerSchool');
+    var detailDesc = document.getElementById('detailDesc');
+    var favBtn = document.getElementById('favBtn');
+    var cartBtn = document.getElementById('cartBtn');
+    var buyBtn = document.getElementById('buyBtn');
+    var ratingInput = document.getElementById('ratingInput');
+    var commentText = document.getElementById('commentText');
+    var submitComment = document.getElementById('submitComment');
+    var commentList = document.getElementById('commentList');
+
+    // 渲染顶部导航用户状态
+    function renderNavUser() {
+      var userEl = document.getElementById('navUser');
+      if (isLoggedIn()) {
+        var user = JSON.parse(localStorage.getItem('user') || '{}');
+        userEl.textContent = '👤 ' + (user.nickname || user.username || '用户');
+        document.getElementById('logoutLink').classList.remove('hidden');
+      } else {
+        userEl.textContent = '登录';
+        userEl.innerHTML = '<a href="/login.html" style="color:var(--text-secondary);padding:0">登录</a>';
+      }
+    }
+
+    // 搜索跳转
+    document.getElementById('navSearchBtn').addEventListener('click', function() {
+      var kw = document.getElementById('navSearchInput').value.trim();
+      if (kw) window.location.href = '/index.html?keyword=' + encodeURIComponent(kw);
+    });
+    document.getElementById('navSearchInput').addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') {
+        var kw = this.value.trim();
+        if (kw) window.location.href = '/index.html?keyword=' + encodeURIComponent(kw);
+      }
+    });
+
+    // 退出登录
+    document.getElementById('logoutLink').addEventListener('click', function(e) {
+      e.preventDefault();
+      logout();
+    });
+
+    // 加载商品详情
+    async function loadDetail() {
+      try {
+        var res = await api.getProductDetail(productId);
+        productData = res.data;
+        renderDetail(productData);
+        if (productData.favorited !== undefined) {
+          isFavorited = productData.favorited;
+        }
+        updateFavBtn();
+        var user = null;
+        try { user = JSON.parse(localStorage.getItem('user')); } catch(e) {}
+        if (user && user.id === productData.sellerId) {
+          var editProductBtn = document.getElementById('editProductBtn');
+          editProductBtn.href = '/edit.html?id=' + productData.id;
+          editProductBtn.classList.remove('hidden');
+          document.getElementById('editBtn').classList.remove('hidden');
+        }
+      } catch (e) {
+        showToast('加载商品详情失败', 'error');
+        detailTitle.textContent = '加载失败';
+      }
+    }
+
+    function renderDetail(p) {
+      var catEmoji = getCategoryEmoji(p.categoryId);
+      detailImg.textContent = catEmoji;
+      detailTitle.textContent = p.title;
+      detailPrice.textContent = '¥' + formatPrice(p.price);
+
+      if (p.originalPrice && p.originalPrice > p.price) {
+        detailOriginal.textContent = '¥' + formatPrice(p.originalPrice);
+        detailOriginal.classList.remove('hidden');
+      } else {
+        detailOriginal.classList.add('hidden');
+      }
+
+      detailCondition.textContent = getConditionText(p.condition);
+      detailViews.textContent = (p.views || randomViews());
+      detailTime.textContent = p.createTime ? p.createTime.substring(0, 10) : '--';
+
+      sellerAvatar.textContent = getAvatarLetter(p.sellerName);
+      sellerName.textContent = p.sellerName || '匿名';
+      sellerSchool.textContent = p.sellerSchool || '未知学校';
+
+      detailDesc.textContent = p.description || '暂无描述';
+    }
+
+    // 加载评论
+    async function loadComments() {
+      try {
+        var res = await api.getComments(productId);
+        var comments = res.data || [];
+        if (comments.length === 0) {
+          commentList.innerHTML = '<div class="empty-state"><div class="empty-icon">💬</div><p>暂无评论，快来抢沙发吧~</p></div>';
+          return;
+        }
+        var html = '';
+        comments.forEach(function(c) {
+          var starsHtml = '';
+          for (var i = 1; i <= 5; i++) {
+            starsHtml += i <= (c.rating || 0) ? '★' : '☆';
+          }
+          var avatarLetter = getAvatarLetter(c.username || c.nickname);
+          html += '<div class="comment-item">' +
+            '<div class="comment-avatar">' + avatarLetter + '</div>' +
+            '<div class="comment-body">' +
+              '<div class="comment-header">' +
+                '<span class="comment-user">' + (c.username || c.nickname || '匿名') + '</span>' +
+                '<span class="comment-stars">' + starsHtml + '</span>' +
+                '<span class="comment-time">' + (c.createTime ? c.createTime.substring(0, 10) : '') + '</span>' +
+              '</div>' +
+              '<div class="comment-content">' + (c.content || '') + '</div>' +
+            '</div>' +
+          '</div>';
+        });
+        commentList.innerHTML = html;
+      } catch (e) {
+        console.error('加载评论失败', e);
+      }
+    }
+
+    // 评分星星
+    ratingInput.querySelectorAll('span').forEach(function(star) {
+      star.addEventListener('click', function() {
+        rating = parseInt(star.dataset.rating);
+        updateRatingStars();
+      });
+    });
+
+    function updateRatingStars() {
+      ratingInput.querySelectorAll('span').forEach(function(star) {
+        var r = parseInt(star.dataset.rating);
+        star.textContent = r <= rating ? '★' : '☆';
+        star.classList.toggle('active', r <= rating);
+      });
+    }
+
+    // 发表评论
+    submitComment.addEventListener('click', function() {
+      withAuth(async function() {
+        if (rating === 0) {
+          showToast('请先评分', 'error');
+          return;
+        }
+        var content = commentText.value.trim();
+        if (!content) {
+          showToast('请输入评论内容', 'error');
+          return;
+        }
+        try {
+          await api.addComment({ productId: parseInt(productId), content: content, rating: rating });
+          showToast('评论发表成功');
+          commentText.value = '';
+          rating = 0;
+          updateRatingStars();
+          loadComments();
+        } catch (e) {
+          showToast(e.message || '评论失败', 'error');
+        }
+      });
+    });
+
+    // 收藏切换
+    favBtn.addEventListener('click', function() {
+      withAuth(async function() {
+        try {
+          if (isFavorited) {
+            await api.removeFavorite(parseInt(productId));
+            isFavorited = false;
+            showToast('已取消收藏');
+          } else {
+            await api.addFavorite(parseInt(productId));
+            isFavorited = true;
+            showToast('已收藏');
+          }
+          updateFavBtn();
+        } catch (e) {
+          showToast(e.message || '操作失败', 'error');
+        }
+      });
+    });
+
+    function updateFavBtn() {
+      favBtn.textContent = isFavorited ? '❤️' : '🤍';
+      if (isFavorited) {
+        favBtn.classList.add('liked');
+      } else {
+        favBtn.classList.remove('liked');
+      }
+    }
+
+    // 加入购物车
+    cartBtn.addEventListener('click', function() {
+      withAuth(async function() {
+        try {
+          await api.addCart(parseInt(productId));
+          showToast('已加入购物车');
+        } catch (e) {
+          showToast(e.message || '加入购物车失败', 'error');
+        }
+      });
+    });
+
+    // 立即购买
+    buyBtn.addEventListener('click', function() {
+      withAuth(async function() {
+        try {
+          await api.createOrder(parseInt(productId));
+          showToast('下单成功');
+          setTimeout(function() {
+            window.location.href = '/orders.html';
+          }, 800);
+        } catch (e) {
+          showToast(e.message || '下单失败', 'error');
+        }
+      });
+    });
+
+    // 跳转编辑页
+    window.goEdit = function() {
+      window.location.href = '/edit.html?id=' + productId;
+    };
+
+    // 初始化
+    renderNavUser();
+    loadDetail();
+    loadComments();
+  })();
+</script>
+</body>
+</html>

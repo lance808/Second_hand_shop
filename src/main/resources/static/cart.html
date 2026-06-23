@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>购物车 - 校园二手</title>
+  <link rel="stylesheet" href="/css/common.css">
+</head>
+<body>
+
+<!-- 顶部导航 -->
+<nav class="top-nav">
+  <div class="nav-inner">
+    <a class="nav-logo" href="/index.html">🎓 校园二手</a>
+    <div class="nav-search">
+      <input type="text" id="navSearchInput" placeholder="搜索商品...">
+      <button id="navSearchBtn">搜索</button>
+    </div>
+    <div class="nav-links">
+      <a href="/cart.html" class="active">🛒 购物车</a>
+      <a href="/orders.html">📋 订单</a>
+      <div class="user-dropdown">
+        <span class="user-name" id="navUser">登录</span>
+        <div class="user-menu">
+          <a href="/profile.html">个人中心</a>
+          <a href="/publish.html">发布商品</a>
+          <span class="logout-btn" id="logoutLink">退出登录</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</nav>
+
+<!-- 页面头 -->
+<div class="page-header">
+  <div class="page-header-inner">
+    <a class="back-link" href="/index.html">← 返回首页</a>
+    <h2>🛒 购物车</h2>
+  </div>
+</div>
+
+<div class="container">
+  <!-- 加载中 -->
+  <div id="cart-loading"><div class="spinner"></div></div>
+
+  <!-- 购物车列表 -->
+  <div id="cart-list-wrap" class="hidden">
+    <table class="cart-table">
+      <thead>
+        <tr>
+          <th style="width:50px">
+            <input type="checkbox" class="cart-checkbox" id="select-all" onchange="toggleSelectAll()">
+          </th>
+          <th>商品</th>
+          <th style="width:120px">单价</th>
+          <th style="width:100px">操作</th>
+        </tr>
+      </thead>
+      <tbody id="cart-list"></tbody>
+    </table>
+
+    <!-- 底部结算栏 -->
+    <div class="cart-footer-bar" id="cart-footer">
+      <label style="display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer">
+        <input type="checkbox" class="cart-checkbox" id="select-all-bottom" onchange="toggleSelectAllBottom()">
+        <span>全选</span>
+      </label>
+      <div class="cart-total">
+        合计：<strong id="total-price">¥0.00</strong>
+      </div>
+      <button class="btn btn-accent" onclick="checkout()">去结算</button>
+    </div>
+  </div>
+
+  <!-- 空状态 -->
+  <div id="cart-empty" class="empty-state hidden">
+    <div class="empty-icon">🛒</div>
+    <h3>购物车是空的</h3>
+    <p>快去挑选心仪的商品吧</p>
+    <button class="btn btn-primary mt-4" onclick="window.location.href='/index.html'">去逛逛</button>
+  </div>
+</div>
+
+<script src="/js/common.js"></script>
+<script src="/js/api.js"></script>
+<script>
+  var cartItems = [];
+
+  function hide(id) { document.getElementById(id).classList.add('hidden'); }
+  function showEl(id) { document.getElementById(id).classList.remove('hidden'); }
+
+  // 渲染顶部导航用户状态
+  function renderNavUser() {
+    var userEl = document.getElementById('navUser');
+    if (isLoggedIn()) {
+      var user = JSON.parse(localStorage.getItem('user') || '{}');
+      userEl.textContent = '👤 ' + (user.nickname || user.username || '用户');
+      document.getElementById('logoutLink').classList.remove('hidden');
+    } else {
+      userEl.innerHTML = '<a href="/login.html" style="color:var(--text-secondary);padding:0">登录</a>';
+    }
+  }
+
+  // 搜索跳转
+  document.getElementById('navSearchBtn').addEventListener('click', function() {
+    var kw = document.getElementById('navSearchInput').value.trim();
+    if (kw) window.location.href = '/index.html?keyword=' + encodeURIComponent(kw);
+  });
+  document.getElementById('navSearchInput').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') {
+      var kw = this.value.trim();
+      if (kw) window.location.href = '/index.html?keyword=' + encodeURIComponent(kw);
+    }
+  });
+
+  // 退出登录
+  document.getElementById('logoutLink').addEventListener('click', function(e) {
+    e.preventDefault();
+    logout();
+  });
+
+  // 全选
+  function toggleSelectAll() {
+    var checked = document.getElementById('select-all').checked;
+    document.getElementById('select-all-bottom').checked = checked;
+    document.querySelectorAll('.cart-checkbox-item').forEach(function(cb) { cb.checked = checked; });
+    updateTotal();
+  }
+
+  function toggleSelectAllBottom() {
+    var checked = document.getElementById('select-all-bottom').checked;
+    document.getElementById('select-all').checked = checked;
+    document.querySelectorAll('.cart-checkbox-item').forEach(function(cb) { cb.checked = checked; });
+    updateTotal();
+  }
+
+  function updateSelectAll() {
+    var all = document.querySelectorAll('.cart-checkbox-item');
+    var checked = document.querySelectorAll('.cart-checkbox-item:checked');
+    var isAll = all.length > 0 && checked.length === all.length;
+    document.getElementById('select-all').checked = isAll;
+    document.getElementById('select-all-bottom').checked = isAll;
+    updateTotal();
+  }
+
+  // 更新总价
+  function updateTotal() {
+    var checks = document.querySelectorAll('.cart-checkbox-item:checked');
+    var total = 0;
+    checks.forEach(function(cb) {
+      var item = cartItems.find(function(i) { return i.id == cb.value; });
+      if (item) {
+        var product = item.product || {};
+        total += Number(product.price || 0);
+      }
+    });
+    document.getElementById('total-price').textContent = '¥' + formatPrice(total);
+  }
+
+  // 渲染购物车
+  function renderCart(items) {
+    var tbody = document.getElementById('cart-list');
+    var empty = document.getElementById('cart-empty');
+    var listWrap = document.getElementById('cart-list-wrap');
+
+    hide('cart-loading');
+
+    if (!items || items.length === 0) {
+      hide('cart-list-wrap');
+      showEl('cart-empty');
+      return;
+    }
+
+    hide('cart-empty');
+    showEl('cart-list-wrap');
+    cartItems = items;
+
+    tbody.innerHTML = items.map(function(item) {
+      var product = item.product || {};
+      var title = product.title || product.name || '无标题';
+      var price = product.price != null ? product.price : 0;
+      return '<tr>' +
+        '<td><input type="checkbox" class="cart-checkbox cart-checkbox-item" value="' + item.id + '" onchange="updateSelectAll()"></td>' +
+        '<td>' +
+          '<div class="product-cell">' +
+            '<div class="product-img">' + getCategoryEmoji(product.categoryId) + '</div>' +
+            '<div class="product-title">' + title + '</div>' +
+          '</div>' +
+        '</td>' +
+        '<td class="price-cell">¥' + formatPrice(price) + '</td>' +
+        '<td><button class="btn btn-ghost btn-sm" onclick="removeCartItem(' + item.productId + ')">删除</button></td>' +
+      '</tr>';
+    }).join('');
+
+    updateTotal();
+  }
+
+  // 删除购物车商品
+  async function removeCartItem(productId) {
+    try {
+      await api.removeCart(productId);
+      showToast('已移除');
+      loadCart();
+    } catch (e) {
+      showToast(e.message, 'error');
+    }
+  }
+
+  // 去结算
+  async function checkout() {
+    var checks = document.querySelectorAll('.cart-checkbox-item:checked');
+    if (checks.length === 0) {
+      showToast('请选择要结算的商品', 'error');
+      return;
+    }
+
+    var ids = [];
+    checks.forEach(function(cb) {
+      var item = cartItems.find(function(i) { return i.id == cb.value; });
+      if (item) {
+        var product = item.product || {};
+        ids.push(product.id);
+      }
+    });
+
+    if (ids.length === 0) {
+      showToast('未找到有效商品', 'error');
+      return;
+    }
+
+    try {
+      for (var i = 0; i < ids.length; i++) {
+        await api.createOrder(ids[i]);
+        await api.removeCart(ids[i]).catch(function() {});
+      }
+      showToast('下单成功');
+      loadCart();
+    } catch (e) {
+      showToast(e.message, 'error');
+    }
+  }
+
+  // 加载购物车
+  async function loadCart() {
+    var tbody = document.getElementById('cart-list');
+    tbody.innerHTML = '';
+    hide('cart-empty');
+    hide('cart-list-wrap');
+    showEl('cart-loading');
+
+    try {
+      var data = await api.getCart();
+      var items = data.data || data || [];
+      renderCart(Array.isArray(items) ? items : (items.records || []));
+    } catch (e) {
+      showToast('加载购物车失败', 'error');
+      hide('cart-loading');
+      showEl('cart-empty');
+    }
+  }
+
+  // 初始化
+  withAuth(function() {
+    renderNavUser();
+    loadCart();
+  });
+</script>
+</body>
+</html>

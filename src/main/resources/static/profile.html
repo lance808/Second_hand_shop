@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <title>个人中心 - 校园二手</title>
+  <link rel="stylesheet" href="/css/common.css">
+</head>
+<body>
+
+  <!-- 顶部导航 -->
+  <nav class="top-nav">
+    <div class="nav-inner">
+      <a class="nav-logo" href="/index.html">🎓 校园二手</a>
+      <div class="nav-search">
+        <input type="text" id="navSearchInput" placeholder="搜索商品...">
+        <button id="navSearchBtn">搜索</button>
+      </div>
+      <div class="nav-links" id="navLinks">
+        <a href="/index.html">首页</a>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container">
+
+    <!-- 个人资料头部 -->
+    <div class="profile-header">
+      <div class="avatar-xl" id="profileAvatar" style="background:var(--primary-light);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;">?</div>
+      <div style="flex:1;">
+        <div class="profile-name" id="profileNickname">--</div>
+        <div class="profile-meta">
+          <span id="profileSchool">未设置学校</span> ·
+          <span id="profilePhone">未设置手机号</span>
+        </div>
+      </div>
+      <button class="btn btn-outline btn-sm" onclick="openEditDialog()">编辑资料</button>
+    </div>
+
+    <!-- 收藏 & 我发布的（双列） -->
+    <div class="profile-grid">
+
+      <!-- 我的收藏 -->
+      <div>
+        <div class="section-title">⭐ 我的收藏</div>
+        <div id="favoritesList"></div>
+        <div id="favEmpty" class="empty-state hidden">
+          <div class="empty-icon">💝</div>
+          <p>还没有收藏任何商品</p>
+          <a href="/index.html" class="btn btn-primary mt-4">去逛逛</a>
+        </div>
+      </div>
+
+      <!-- 修改密码 -->
+      <div>
+        <div class="section-title">🔒 修改密码</div>
+        <div class="form-card">
+          <div class="form-group">
+            <label>原密码</label>
+            <input id="oldPassword" type="password" placeholder="请输入原密码">
+          </div>
+          <div class="form-group">
+            <label>新密码</label>
+            <input id="newPassword" type="password" placeholder="请输入新密码(至少6位)">
+          </div>
+          <button class="btn btn-outline btn-block btn-sm" onclick="changePassword()">确认修改</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 我发布的商品 -->
+    <div style="margin-top:40px;">
+      <div class="section-title">📦 我发布的</div>
+      <div id="myProductsContainer">
+        <table class="prod-table" id="prodTable">
+          <thead>
+            <tr>
+              <th>商品</th>
+              <th>价格</th>
+              <th>成色</th>
+              <th>状态</th>
+              <th>浏览量</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="prodTbody"></tbody>
+        </table>
+        <div id="prodEmpty" class="empty-state hidden">
+          <div class="empty-icon">📭</div>
+          <p>还没有发布任何商品</p>
+          <a href="/publish.html" class="btn btn-primary mt-4">去发布</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- 退出登录 -->
+    <div class="text-center" style="margin-top:32px; padding-bottom:32px;">
+      <button class="btn btn-danger" onclick="logout()">退出登录</button>
+    </div>
+  </div>
+
+  <!-- 编辑资料弹窗 -->
+  <div id="editOverlay" class="modal-overlay hidden" style="display:none;">
+    <div class="modal-box">
+      <h3>编辑资料</h3>
+      <div class="form-group">
+        <label>昵称</label>
+        <input id="editNickname" type="text" placeholder="请输入昵称">
+      </div>
+      <div class="form-group">
+        <label>学校</label>
+        <input id="editSchool" type="text" placeholder="请输入学校">
+      </div>
+      <div class="form-group">
+        <label>手机号</label>
+        <input id="editPhone" type="text" placeholder="请输入手机号">
+      </div>
+      <div style="display:flex; gap:12px; margin-top:20px;">
+        <button class="btn btn-ghost flex-1" onclick="closeEditDialog()">取消</button>
+        <button class="btn btn-primary flex-1" onclick="saveProfile()">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/common.js"></script>
+  <script>
+    var currentUser = null;
+
+    function showEl(id) { document.getElementById(id).classList.remove('hidden'); }
+    function hideEl(id) { document.getElementById(id).classList.add('hidden'); }
+
+    // 导航搜索
+    document.getElementById('navSearchBtn').addEventListener('click', function() {
+      var kw = document.getElementById('navSearchInput').value.trim();
+      if (kw) window.location.href = '/index.html?keyword=' + encodeURIComponent(kw);
+    });
+    document.getElementById('navSearchInput').addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') {
+        var kw = this.value.trim();
+        if (kw) window.location.href = '/index.html?keyword=' + encodeURIComponent(kw);
+      }
+    });
+
+    // 导航用户状态
+    function renderNavUser() {
+      var navLinks = document.getElementById('navLinks');
+      if (isLoggedIn()) {
+        var user = JSON.parse(localStorage.getItem('user') || '{}');
+        var name = user.nickname || user.username || '用户';
+        navLinks.innerHTML = '<a href="/index.html">首页</a>' +
+          '<div class="user-dropdown">' +
+            '<span class="user-name">' + name + '</span>' +
+            '<div class="user-menu">' +
+              '<a href="/profile.html">个人中心</a>' +
+              '<a href="/orders.html">我的订单</a>' +
+              '<a href="/cart.html">购物车</a>' +
+              '<a class="logout-btn" onclick="logout()">退出登录</a>' +
+            '</div>' +
+          '</div>';
+      } else {
+        navLinks.innerHTML = '<a href="/index.html">首页</a><a href="/login.html">登录</a>';
+      }
+    }
+
+    // 渲染用户资料头部
+    function renderUserHeader(user) {
+      currentUser = user;
+      document.getElementById('profileAvatar').textContent = getAvatarLetter(user.nickname || user.username);
+      document.getElementById('profileNickname').textContent = user.nickname || user.username || '未设置';
+      document.getElementById('profileSchool').textContent = user.school || '未设置学校';
+      document.getElementById('profilePhone').textContent = user.phone || '未设置手机号';
+      document.getElementById('editNickname').value = user.nickname || '';
+      document.getElementById('editSchool').value = user.school || '';
+      document.getElementById('editPhone').value = user.phone || '';
+    }
+
+    // 编辑资料弹窗
+    function openEditDialog() {
+      var el = document.getElementById('editOverlay');
+      el.classList.remove('hidden');
+      el.style.display = 'flex';
+    }
+    function closeEditDialog() {
+      var el = document.getElementById('editOverlay');
+      el.classList.add('hidden');
+      el.style.display = 'none';
+    }
+    async function saveProfile() {
+      var nickname = document.getElementById('editNickname').value.trim();
+      var school = document.getElementById('editSchool').value.trim();
+      var phone = document.getElementById('editPhone').value.trim();
+      try {
+        await api.updateUserInfo({ nickname: nickname, school: school, phone: phone });
+        showToast('保存成功');
+        closeEditDialog();
+        loadUserInfo();
+      } catch (e) {
+        showToast(e.message || '保存失败', 'error');
+      }
+    }
+
+    // 渲染收藏列表
+    function renderFavorites(items) {
+      var list = document.getElementById('favoritesList');
+      var empty = document.getElementById('favEmpty');
+      if (!items || items.length === 0) {
+        list.innerHTML = '';
+        showEl('favEmpty');
+        return;
+      }
+      hideEl('favEmpty');
+      list.innerHTML = items.map(function(item) {
+        var product = item.product || {};
+        var title = product.title || product.name || '无标题';
+        var price = product.price != null ? product.price : 0;
+        return '<div style="display:flex;align-items:center;gap:12px;padding:12px;background:#fff;border-radius:8px;box-shadow:var(--shadow);margin-bottom:8px;cursor:pointer" onclick="location.href=\'/detail.html?id=' + product.id + '\'">' +
+          '<div style="width:56px;height:56px;border-radius:8px;background:linear-gradient(135deg,#E0E7FF,#DBEAFE);display:flex;align-items:center;justify-content:center;font-size:28px;flex-shrink:0">' + getCategoryEmoji(product.categoryId) + '</div>' +
+          '<div style="flex:1;min-width:0">' +
+            '<div style="font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + title + '</div>' +
+            '<div style="font-size:16px;font-weight:700;color:var(--danger)">¥' + formatPrice(price) + '</div>' +
+          '</div>' +
+          '<button class="btn btn-sm btn-outline" onclick="event.stopPropagation();removeFavorite(' + product.id + ')">取消</button>' +
+        '</div>';
+      }).join('');
+    }
+
+    async function removeFavorite(productId) {
+      try {
+        await api.removeFavorite(productId);
+        showToast('已取消收藏');
+        loadFavorites();
+      } catch (e) {
+        showToast(e.message || '操作失败', 'error');
+      }
+    }
+
+    // 渲染我的商品表格
+    function renderMyProducts(items) {
+      var tbody = document.getElementById('prodTbody');
+      var empty = document.getElementById('prodEmpty');
+      var table = document.getElementById('prodTable');
+
+      if (!items || items.length === 0) {
+        tbody.innerHTML = '';
+        showEl('prodEmpty');
+        table.style.display = 'none';
+        return;
+      }
+      hideEl('prodEmpty');
+      table.style.display = 'table';
+      tbody.innerHTML = items.map(function(p) {
+        var title = p.title || '无标题';
+        var price = p.price != null ? p.price : 0;
+        var isOnSale = p.status === 1;
+        return '<tr>' +
+          '<td>' +
+            '<div class="prod-info">' +
+              '<div class="prod-img">' + getCategoryEmoji(p.categoryId) + '</div>' +
+              '<span style="font-weight:600">' + title + '</span>' +
+            '</div>' +
+          '</td>' +
+          '<td style="font-weight:700;color:var(--danger)">¥' + formatPrice(price) + '</td>' +
+          '<td>' + getConditionText(p.condition) + '</td>' +
+          '<td><span class="status-badge ' + (isOnSale ? 'status-on' : 'status-off') + '">' + (isOnSale ? '在售' : '已下架') + '</span></td>' +
+          '<td>' + (p.views || 0) + '</td>' +
+          '<td>' +
+            '<div class="prod-actions">' +
+              '<button class="btn btn-sm btn-outline" onclick="location.href=\'/edit.html?id=' + p.id + '\'">编辑</button>' +
+              '<button class="btn btn-sm ' + (isOnSale ? 'btn-danger' : 'btn-primary') + '" onclick="toggleStatus(' + p.id + ')">' + (isOnSale ? '下架' : '上架') + '</button>' +
+              '<button class="btn btn-sm btn-ghost" onclick="deleteMyProduct(' + p.id + ')">删除</button>' +
+            '</div>' +
+          '</td>' +
+        '</tr>';
+      }).join('');
+    }
+
+    async function deleteMyProduct(id) {
+      if (!confirm('确定要删除该商品吗？')) return;
+      try {
+        await api.deleteProduct(id);
+        showToast('已删除');
+        loadMyProducts();
+      } catch (e) {
+        showToast(e.message || '删除失败', 'error');
+      }
+    }
+
+    async function toggleStatus(productId) {
+      try {
+        var token = localStorage.getItem('token');
+        await fetch('/api/product/' + productId + '/status', {
+          method: 'PUT',
+          headers: { 'Authorization': token }
+        });
+        showToast('操作成功');
+        loadMyProducts();
+      } catch (e) {
+        showToast('操作失败', 'error');
+      }
+    }
+
+    async function changePassword() {
+      var oldPwd = document.getElementById('oldPassword').value;
+      var newPwd = document.getElementById('newPassword').value;
+      if (!oldPwd || !newPwd) { showToast('请填写完整', 'error'); return; }
+      if (newPwd.length < 6) { showToast('新密码至少6位', 'error'); return; }
+      try {
+        var token = localStorage.getItem('token');
+        var res = await fetch('/api/user/password', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', 'Authorization': token },
+          body: JSON.stringify({ oldPassword: oldPwd, newPassword: newPwd })
+        });
+        var data = await res.json();
+        if (data.code === 200) {
+          showToast('密码修改成功');
+          document.getElementById('oldPassword').value = '';
+          document.getElementById('newPassword').value = '';
+        } else {
+          showToast(data.message || '修改失败', 'error');
+        }
+      } catch (e) {
+        showToast('修改失败', 'error');
+      }
+    }
+
+    // 数据加载
+    async function loadUserInfo() {
+      try {
+        var data = await api.getUserInfo();
+        renderUserHeader(data.data || data);
+      } catch (e) {
+        showToast('加载用户信息失败', 'error');
+      }
+    }
+
+    async function loadFavorites() {
+      try {
+        var data = await api.getFavorites();
+        var list = data.data || data || [];
+        renderFavorites(Array.isArray(list) ? list : (list.records || []));
+      } catch (e) {
+        showToast('加载收藏失败', 'error');
+      }
+    }
+
+    async function loadMyProducts() {
+      try {
+        var data = await api.getMyProducts();
+        var list = data.data || data || [];
+        var records = Array.isArray(list) ? list : (list.records || []);
+        renderMyProducts(records);
+      } catch (e) {
+        showToast('加载商品失败', 'error');
+      }
+    }
+
+    // 初始化
+    withAuth(function() {
+      renderNavUser();
+      loadUserInfo();
+      loadFavorites();
+      loadMyProducts();
+    });
+  </script>
+</body>
+</html>

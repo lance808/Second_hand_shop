@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <title>注册 - 校园二手</title>
+  <link rel="stylesheet" href="/css/common.css">
+</head>
+<body>
+
+  <!-- 顶部导航 -->
+  <nav class="top-nav">
+    <div class="nav-inner">
+      <a class="nav-logo" href="/index.html">🎓 校园二手</a>
+      <div class="nav-search">
+        <input type="text" id="navSearchInput" placeholder="搜索商品...">
+        <button id="navSearchBtn">搜索</button>
+      </div>
+      <div class="nav-links">
+        <a href="/index.html">首页</a>
+        <a href="/login.html">登录</a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- 注册表单 -->
+  <div class="form-container">
+    <h1>创建账号</h1>
+    <p class="subtitle">加入校园二手，发现好物</p>
+    <div class="form-card">
+      <div class="form-group">
+        <label>用户名</label>
+        <input id="username" type="text" placeholder="请输入用户名">
+      </div>
+      <div class="form-group">
+        <label>密码</label>
+        <input id="password" type="password" placeholder="请输入密码">
+      </div>
+      <div class="form-group">
+        <label>昵称</label>
+        <input id="nickname" type="text" placeholder="请输入昵称">
+      </div>
+      <div class="form-inline">
+        <div class="form-group">
+          <label>手机号</label>
+          <input id="phone" type="text" placeholder="请输入手机号">
+        </div>
+        <div class="form-group">
+          <label>学校</label>
+          <input id="school" type="text" placeholder="请输入学校名称">
+        </div>
+      </div>
+      <button id="registerBtn" class="btn btn-primary btn-block" onclick="handleRegister()">注册</button>
+      <div class="form-footer">
+        已有账号？<a href="/login.html">去登录</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/common.js"></script>
+  <script>
+    // 导航搜索
+    document.getElementById('navSearchBtn').addEventListener('click', function() {
+      var kw = document.getElementById('navSearchInput').value.trim();
+      if (kw) window.location.href = '/index.html?keyword=' + encodeURIComponent(kw);
+    });
+    document.getElementById('navSearchInput').addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') {
+        var kw = this.value.trim();
+        if (kw) window.location.href = '/index.html?keyword=' + encodeURIComponent(kw);
+      }
+    });
+
+    // 注册处理
+    async function handleRegister() {
+      var username = document.getElementById('username').value.trim();
+      var password = document.getElementById('password').value.trim();
+      var nickname = document.getElementById('nickname').value.trim();
+      var phone = document.getElementById('phone').value.trim();
+      var school = document.getElementById('school').value.trim();
+
+      if (!username || !password || !nickname) {
+        showToast('请填写必填项（用户名、密码、昵称）', 'error');
+        return;
+      }
+      try {
+        await api.register({
+          username: username,
+          password: password,
+          nickname: nickname,
+          phone: phone,
+          school: school
+        });
+        showToast('注册成功，请登录');
+        window.location.href = '/login.html';
+      } catch (e) {
+        showToast(e.message || '注册失败', 'error');
+      }
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <title>编辑商品 - 校园二手</title>
+  <link rel="stylesheet" href="/css/common.css">
+</head>
+<body>
+
+  <!-- 顶部导航 -->
+  <nav class="top-nav">
+    <div class="nav-inner">
+      <a class="nav-logo" href="/index.html">🎓 校园二手</a>
+      <div class="nav-search">
+        <input type="text" id="navSearchInput" placeholder="搜索商品...">
+        <button id="navSearchBtn">搜索</button>
+      </div>
+      <div class="nav-links" id="navLinks">
+        <a href="/index.html">首页</a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- 编辑表单 -->
+  <div class="container">
+    <h2>编辑商品</h2>
+    <div class="publish-layout">
+      <!-- 左侧：基本信息 -->
+      <div class="form-card">
+        <div class="form-group">
+          <label>标题 <span style="color:var(--danger)">*</span></label>
+          <input id="title" type="text" placeholder="请输入商品标题">
+        </div>
+        <div class="form-group">
+          <label>描述</label>
+          <textarea id="description" placeholder="请描述商品详情..."></textarea>
+        </div>
+        <div class="form-inline">
+          <div class="form-group">
+            <label>售价 <span style="color:var(--danger)">*</span></label>
+            <input id="price" type="number" placeholder="0.00" step="0.01" min="0">
+          </div>
+          <div class="form-group">
+            <label>原价</label>
+            <input id="originalPrice" type="number" placeholder="0.00" step="0.01" min="0">
+          </div>
+        </div>
+        <div class="form-inline">
+          <div class="form-group">
+            <label>分类 <span style="color:var(--danger)">*</span></label>
+            <select id="categoryId">
+              <option value="">请选择分类</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>成色 <span style="color:var(--danger)">*</span></label>
+            <select id="condition">
+              <option value="">请选择成色</option>
+              <option value="1">全新</option>
+              <option value="2">几乎全新</option>
+              <option value="3">轻微使用</option>
+              <option value="4">明显使用</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <!-- 右侧：图片上传 & 操作 -->
+      <div>
+        <div class="form-card">
+          <div class="form-group">
+            <label>已有图片</label>
+            <div id="existingImages" style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;"></div>
+          </div>
+          <div class="form-group">
+            <label>上传新图片</label>
+            <input type="file" id="imageFile" accept="image/*" style="padding:10px 0;">
+            <div id="imagePreview" style="margin-top:8px; display:flex; flex-wrap:wrap; gap:8px;"></div>
+          </div>
+        </div>
+        <div style="display:flex; gap:12px; margin-top:20px;">
+          <button id="cancelBtn" class="btn btn-ghost flex-1">返回详情</button>
+          <button id="saveBtn" class="btn btn-primary flex-1" onclick="handleSave()">保存修改</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/common.js"></script>
+  <script>
+    // 导航搜索
+    document.getElementById('navSearchBtn').addEventListener('click', function() {
+      var kw = document.getElementById('navSearchInput').value.trim();
+      if (kw) window.location.href = '/index.html?keyword=' + encodeURIComponent(kw);
+    });
+    document.getElementById('navSearchInput').addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') {
+        var kw = this.value.trim();
+        if (kw) window.location.href = '/index.html?keyword=' + encodeURIComponent(kw);
+      }
+    });
+
+    // 导航用户状态
+    function renderNavUser() {
+      var navLinks = document.getElementById('navLinks');
+      if (isLoggedIn()) {
+        var user = JSON.parse(localStorage.getItem('user') || '{}');
+        var name = user.nickname || user.username || '用户';
+        navLinks.innerHTML = '<a href="/index.html">首页</a>' +
+          '<div class="user-dropdown">' +
+            '<span class="user-name">' + name + '</span>' +
+            '<div class="user-menu">' +
+              '<a href="/profile.html">个人中心</a>' +
+              '<a href="/orders.html">我的订单</a>' +
+              '<a href="/cart.html">购物车</a>' +
+              '<a class="logout-btn" onclick="logout()">退出登录</a>' +
+            '</div>' +
+          '</div>';
+      } else {
+        navLinks.innerHTML = '<a href="/index.html">首页</a><a href="/login.html">登录</a>';
+      }
+    }
+
+    // 图片上传
+    async function uploadImage(file) {
+      var formData = new FormData();
+      formData.append('file', file);
+      var token = localStorage.getItem('token');
+      var headers = {};
+      if (token) headers['Authorization'] = token;
+      try {
+        var res = await fetch('/api/upload', { method: 'POST', headers: headers, body: formData });
+        var data = await res.json();
+        if (data.code === 200 && data.data) {
+          return data.data;
+        }
+        throw new Error(data.message || '上传失败');
+      } catch (e) {
+        console.error('图片上传失败:', e);
+        return '';
+      }
+    }
+
+    // 初始化
+    withAuth(async function() {
+      renderNavUser();
+
+      var productId = getParam('id');
+      if (!productId) {
+        showToast('缺少商品ID', 'error');
+        setTimeout(function() { window.location.href = '/index.html'; }, 1500);
+        return;
+      }
+
+      // 返回详情按钮
+      document.getElementById('cancelBtn').addEventListener('click', function() {
+        window.location.href = '/detail.html?id=' + productId;
+      });
+
+      // 加载分类
+      try {
+        var catRes = await api.getCategories();
+        var categories = catRes.data || catRes;
+        var catSelect = document.getElementById('categoryId');
+        if (Array.isArray(categories)) {
+          categories.forEach(function(cat) {
+            var opt = document.createElement('option');
+            opt.value = cat.id;
+            opt.textContent = cat.name;
+            catSelect.appendChild(opt);
+          });
+        }
+      } catch (e) {
+        showToast('加载分类失败', 'error');
+      }
+
+      // 加载商品详情并预填
+      try {
+        var res = await api.getProductDetail(productId);
+        var p = res.data;
+        document.getElementById('title').value = p.title || '';
+        document.getElementById('description').value = p.description || '';
+        document.getElementById('price').value = p.price || '';
+        document.getElementById('originalPrice').value = p.originalPrice || '';
+        document.getElementById('categoryId').value = p.categoryId || '';
+        document.getElementById('condition').value = p.condition || '';
+
+        // 显示已有图片
+        if (p.images) {
+          var existingDiv = document.getElementById('existingImages');
+          var urls = p.images.split(',');
+          urls.forEach(function(url) {
+            url = url.trim();
+            if (url) {
+              var img = document.createElement('img');
+              img.src = url;
+              img.style.width = '100px';
+              img.style.height = '100px';
+              img.style.objectFit = 'cover';
+              img.style.borderRadius = '8px';
+              img.style.border = '2px solid var(--border)';
+              img.onerror = function() { this.style.display = 'none'; };
+              existingDiv.appendChild(img);
+            }
+          });
+        }
+      } catch (e) {
+        showToast('加载商品信息失败: ' + (e.message || ''), 'error');
+      }
+
+      // 新图片预览
+      document.getElementById('imageFile').addEventListener('change', function() {
+        var file = this.files[0];
+        var preview = document.getElementById('imagePreview');
+        preview.innerHTML = '';
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function(e) {
+          var img = document.createElement('img');
+          img.src = e.target.result;
+          img.style.width = '120px';
+          img.style.height = '120px';
+          img.style.objectFit = 'cover';
+          img.style.borderRadius = '8px';
+          img.style.border = '2px solid var(--primary)';
+          preview.appendChild(img);
+        };
+        reader.readAsDataURL(file);
+      });
+    });
+
+    // 保存修改
+    async function handleSave() {
+      var productId = getParam('id');
+      var title = document.getElementById('title').value.trim();
+      var description = document.getElementById('description').value.trim();
+      var price = document.getElementById('price').value.trim();
+      var originalPrice = document.getElementById('originalPrice').value.trim();
+      var categoryId = document.getElementById('categoryId').value;
+      var condition = document.getElementById('condition').value;
+
+      if (!title || !price || !categoryId || !condition) {
+        showToast('请填写必填项', 'error');
+        return;
+      }
+
+      var body = {
+        title: title,
+        description: description,
+        price: Number(price),
+        originalPrice: Number(originalPrice),
+        categoryId: Number(categoryId),
+        condition: Number(condition)
+      };
+
+      var imageFile = document.getElementById('imageFile').files[0];
+      if (imageFile) {
+        var uploadedUrl = await uploadImage(imageFile);
+        if (uploadedUrl) body.images = uploadedUrl;
+      }
+
+      try {
+        await api.updateProduct(productId, body);
+        showToast('修改成功');
+        window.location.href = '/detail.html?id=' + productId;
+      } catch (e) {
+        showToast(e.message || '修改失败', 'error');
+      }
+    }
+  </script>
+</body>
+</html>
